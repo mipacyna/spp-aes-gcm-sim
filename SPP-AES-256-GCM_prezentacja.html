@@ -1,0 +1,1069 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>SPP + AES-256-GCM: przed i po</title>
+<meta name="claude:search" content="Pięciominutowa animowana prezentacja o łączu Ziemia–satelita z pakietami CCSDS Space Packet. Pokazuje drogę każdej ramki przez eter, ruch jawny i ataki (podsłuch, replay, inject, spoof), potem szyfrowanie AES-256-GCM i te same ataki odrzucane. Jasny motyw, sterowana zegarem, z pauzą, przewijaniem scen i podpisami dla prowadzącego.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{
+  --bg:#f5f2eb; --panel:#fffefb; --panel2:#ebe6da; --line:#cfc8b8; --text:#1d2130; --mut:#666b79;
+  --blue:#1f5fbf; --cyan:#127f8f; --gold:#9a6f00; --plain:#c4531a; --violet:#6b4eb5; --green:#1a7a4c; --red:#b3261e;
+  --blue-t:#e3ebf8; --cyan-t:#dff0f2; --gold-t:#f6ecd0; --plain-t:#faeadf; --violet-t:#ece7f7; --green-t:#dff0e6; --red-t:#f8e2e0; --gray-t:#ebe7dc;
+  --term:#1d2130;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#e6e1d4;color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;overflow:hidden}
+#app{display:flex;flex-direction:column;height:100%}
+#stagewrap{flex:1;min-height:0;position:relative;overflow:hidden}
+#stage{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0;background:var(--bg);overflow:hidden}
+.abs{position:absolute}
+.layer{position:absolute;inset:0;display:none}
+.mono{font-family:var(--mono)}
+
+/* nagłówek */
+#hdr{position:absolute;left:0;top:0;width:1280px;height:72px;display:flex;align-items:center;gap:16px;padding:0 40px;border-bottom:1px solid var(--line);z-index:30;background:var(--bg)}
+#tag{font-size:13px;font-weight:800;letter-spacing:.1em;padding:5px 11px;border-radius:3px;background:var(--blue);color:#fff}
+#tag.before{background:var(--red)}
+#tag.after{background:var(--green)}
+#ttl{font-size:27px;font-weight:700;letter-spacing:-.01em}
+#clock{margin-left:auto;font-family:var(--mono);font-size:16px;color:var(--mut)}
+
+/* podpis */
+#cap{position:absolute;left:0;bottom:0;width:1280px;height:68px;display:flex;align-items:center;justify-content:center;padding:0 60px;text-align:center;font-size:21px;line-height:1.3;color:var(--text);background:var(--bg);border-top:1px solid var(--line);z-index:30}
+#cap.off{display:none}
+
+/* węzły */
+.node{position:absolute;border:2px solid var(--text);background:var(--panel);border-radius:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;z-index:5;text-align:center}
+.node b{font-size:17px;letter-spacing:.09em}
+.node small{font-size:12px;color:var(--mut);font-family:var(--mono)}
+.node i{font-style:normal;font-size:12.5px;color:var(--mut)}
+.node.atk{border-color:var(--red);background:var(--red-t)}
+.node.g-bad{border-color:var(--red);border-width:5px;background:var(--red-t)}
+.node.g-ok{border-color:var(--green);border-width:5px;background:var(--green-t)}
+.node.g-act{border-color:var(--blue);border-width:4px;background:var(--blue-t)}
+.node.g-eye{border-width:4px}
+svg.links{position:absolute;inset:0;width:1280px;height:720px;z-index:2;pointer-events:none}
+.dash{stroke-dasharray:7 7;animation:dash 1s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-14}}
+
+/* logi (terminal) */
+.log{position:absolute;top:436px;height:196px;width:380px;border-radius:6px;background:var(--term);overflow:hidden;z-index:4;display:flex;flex-direction:column}
+.log h4{font-size:11px;letter-spacing:.1em;color:#a9aec0;padding:7px 12px;border-bottom:1px solid #353b52;font-weight:700;flex:none}
+.log .body{flex:1;display:flex;flex-direction:column;justify-content:flex-end;padding:7px 12px;font-family:var(--mono);font-size:11px;line-height:1.38;overflow:hidden;color:#ece9e0}
+.log .ln{word-break:break-all;white-space:pre-wrap}
+.ln.dim{color:#8f95aa}
+.ln.atk{color:#ff958c}
+.ln.warn{color:#ffb066;font-weight:700}
+.ln.good{color:#6fd8a0;font-weight:700}
+
+/* ramki */
+.chip{position:absolute;z-index:20;display:flex;flex-direction:column;align-items:center;gap:3px;pointer-events:none}
+.chip .lb{font-size:10.5px;color:var(--text);white-space:nowrap;background:var(--bg);padding:1px 6px;border-radius:3px;border:1px solid var(--line)}
+.chip .row{display:flex;border-radius:4px;overflow:hidden;border:2px solid var(--text);background:var(--text);box-shadow:0 2px 0 rgba(0,0,0,.18)}
+.chip.bad .row{border-color:var(--red);box-shadow:0 0 0 2px var(--red-t)}
+.chip.bad .lb{border-color:var(--red);color:var(--red)}
+.chip.copy .row{border-style:dashed}
+.chip .s{padding:6px 8px;font-family:var(--mono);font-size:11px;font-weight:700;color:#fff;white-space:nowrap}
+.s.h{background:var(--blue)}
+.s.d{background:var(--plain)}
+.s.c{background:var(--violet)}
+.s.t{background:var(--green)}
+.s b{background:#fff;color:var(--red);padding:0 2px;border-radius:2px}
+
+/* nakładki sieci */
+#banner{position:absolute;left:290px;top:80px;width:700px;height:38px;display:none;align-items:center;padding-left:16px;font-weight:800;font-size:16px;z-index:25;border-left:5px solid;border-radius:0 4px 4px 0}
+#banner.bad{background:var(--red-t);border-color:var(--red);color:var(--red)}
+#score{position:absolute;left:1010px;top:82px;width:240px;height:36px;display:none;align-items:center;justify-content:center;font-size:14px;font-weight:700;border:1px solid var(--line);background:var(--panel);z-index:25;font-family:var(--mono);border-radius:4px}
+#stamp{position:absolute;left:760px;top:258px;width:480px;height:50px;display:none;align-items:center;padding:0 16px;font-size:18px;font-weight:800;z-index:26;border-left:6px solid;border-radius:0 4px 4px 0;line-height:1.1}
+#stamp.bad{background:var(--red-t);border-color:var(--red);color:var(--red)}
+#stamp.good{background:var(--green-t);border-color:var(--green);color:var(--green)}
+#aux{position:absolute;left:50px;top:262px;width:480px;min-height:62px;display:none;padding:10px 14px;background:var(--panel);border:1px solid var(--line);border-radius:4px;font-size:15px;line-height:1.35;color:var(--text);z-index:25}
+#aux .hexrow{font-family:var(--mono);font-size:15px;margin-top:6px}
+#aux .hexrow i{font-style:normal;padding:1px 3px;border-radius:2px}
+#aux .hexrow i.hl{background:var(--blue);color:#fff}
+#aux .hexrow i.hr{background:var(--red);color:#fff}
+#s0title{position:absolute;inset:72px 0 68px 0;z-index:40;display:none;align-items:flex-start;justify-content:center;flex-direction:column;gap:16px;padding-left:110px;background:var(--bg)}
+#s0title h1{font-size:62px;letter-spacing:-.02em;line-height:1.05}
+#s0title p{font-size:26px;color:var(--mut);max-width:900px}
+#s0title .pill{font-family:var(--mono);font-size:17px;color:var(--mut);margin-top:6px}
+
+/* panele */
+[data-in]{opacity:0}
+.card{position:absolute;background:var(--panel);border:1px solid var(--line);border-top:4px solid var(--text);border-radius:4px;padding:14px 16px}
+.card h3{font-size:17px;margin-bottom:8px}
+.card p,.card li{font-size:15.5px;line-height:1.4;color:var(--text)}
+.card ul{list-style:none}
+.card li{padding:3px 0}
+.dot{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:8px}
+.bytes{display:flex;gap:6px;font-family:var(--mono);font-weight:800}
+.bytes span{width:70px;height:70px;display:flex;align-items:center;justify-content:center;font-size:24px;border-radius:4px;background:var(--panel2);border:2px solid var(--line);color:var(--mut)}
+.bytes span.g1{background:var(--blue);color:#fff;border-color:var(--blue)}
+.bytes span.g2{background:var(--cyan);color:#fff;border-color:var(--cyan)}
+.bytes span.g3{background:var(--gold);color:#fff;border-color:var(--gold)}
+.bytes span.g4{background:var(--plain);color:#fff;border-color:var(--plain)}
+.bits{font-family:var(--mono);font-size:19px;font-weight:700;margin-bottom:8px}
+.bits span{margin-right:7px}
+.big{font-size:20px}
+.pillrow{display:flex;gap:10px}
+.tagbox{padding:6px 10px;border-radius:3px;border:1px solid var(--line);background:var(--panel2);font-family:var(--mono)}
+.box{position:absolute;border-radius:4px;border:2px solid;padding:8px 12px;display:flex;flex-direction:column;justify-content:center}
+.box b{font-size:16px}
+.box small{font-size:14px;color:var(--text);opacity:.75;margin-top:2px;line-height:1.3}
+.bx-blue{border-color:var(--blue);background:var(--blue-t)}
+.bx-plain{border-color:var(--plain);background:var(--plain-t)}
+.bx-violet{border-color:var(--violet);background:var(--violet-t)}
+.bx-green{border-color:var(--green);background:var(--green-t)}
+.bx-gold{border-color:var(--gold);background:var(--gold-t)}
+.bx-red{border-color:var(--red);background:var(--red-t)}
+.bx-gray{border-color:#8a8f9d;background:var(--gray-t)}
+svg.fx{position:absolute;inset:0;width:1280px;height:720px;pointer-events:none}
+.ivcell{display:flex;font-family:var(--mono);font-weight:800;font-size:22px}
+.ivcell span{width:62px;height:56px;display:flex;align-items:center;justify-content:center;border-radius:4px;margin-right:5px;color:#fff}
+table.cmp{border-collapse:separate;border-spacing:0 6px;width:100%}
+table.cmp td,table.cmp th{padding:11px 16px;font-size:17px;text-align:left}
+table.cmp th{font-size:13px;letter-spacing:.12em}
+table.cmp td:first-child{font-weight:800;width:20%;background:var(--panel2)}
+table.cmp td.b{background:var(--red-t);color:var(--red);width:38%}
+table.cmp td.a{background:var(--green-t);color:var(--green);width:42%}
+table.cmp tr{opacity:0}
+
+
+/* anatomia ramki */
+.cx{display:inline-flex;align-items:center;justify-content:center;width:41px;height:44px;border-radius:4px;font-family:var(--mono);font-weight:800;font-size:14px;color:#fff;margin-right:4px;background:var(--panel2)}
+.cx.h{background:var(--blue)} .cx.p{background:var(--plain)} .cx.c{background:var(--violet)} .cx.t{background:var(--green)} .cx.x{background:var(--red)} .cx.y{background:var(--gold)} .cx.hid{opacity:0}
+.bar{position:absolute;height:22px;border-radius:3px;color:#fff;font-size:12px;font-weight:800;letter-spacing:.06em;display:flex;align-items:center;justify-content:center}
+/* przeplyw krok po kroku */
+.fs{position:absolute;width:370px;height:44px;display:flex;align-items:center;gap:10px;padding:0 10px;border:2px solid var(--line);border-radius:4px;background:var(--panel)}
+.fs i{font-style:normal;flex:none;width:24px;height:24px;border-radius:50%;background:var(--panel2);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800}
+.fs b{display:block;font-size:14px}
+.fs span{display:block;font-size:12px;color:var(--mut);line-height:1.2}
+.fs.act{border-color:var(--blue);background:var(--blue-t)} .fs.act i{background:var(--blue);color:#fff}
+.fs.ok{border-color:var(--green);background:var(--green-t)} .fs.ok i{background:var(--green);color:#fff}
+.fs.bad{border-color:var(--red);background:var(--red-t)} .fs.bad i{background:var(--red);color:#fff}
+.fs.bad span{color:var(--red);font-weight:700}
+.fs.skip{opacity:.4}
+.ftag{position:absolute;width:200px;margin-left:-100px;text-align:center;font-size:12px;font-weight:800;letter-spacing:.1em;color:var(--mut);top:134px}
+.ftag.hot{color:var(--blue)}
+.fbox{position:absolute;border-radius:4px;border-left:6px solid;padding:8px 14px;font-size:15px;line-height:1.3;background:var(--panel)}
+.fbox.ok{border-color:var(--green);background:var(--green-t);color:var(--green);font-weight:800}
+.fbox.bad{border-color:var(--red);background:var(--red-t);color:var(--red);font-weight:800}
+.fbox.neu{border-color:var(--line);color:var(--text)}
+table.mx{position:absolute;left:250px;top:505px;border-collapse:collapse;font-size:13px}
+table.mx th,table.mx td{border:1px solid var(--line);padding:3px 0;text-align:center;width:88px;background:var(--panel)}
+table.mx th{font-size:11px;letter-spacing:.06em;background:var(--panel2)}
+table.mx td:first-child,table.mx th:first-child{width:150px;text-align:left;padding-left:10px;font-weight:700}
+table.mx td.ok{color:var(--green);font-weight:800;background:var(--green-t)} table.mx td.bad{color:var(--red);font-weight:800;background:var(--red-t)} table.mx td.skip{color:var(--mut)}
+
+/* sterowanie */
+#ctl{flex:none;height:56px;background:var(--panel2);border-top:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:0 16px;user-select:none}
+#ctl button{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:4px;height:34px;min-width:38px;padding:0 12px;font-size:15px;cursor:pointer}
+#ctl button:hover{background:#fff;border-color:#9a9484}
+#ctl button.on{background:var(--text);color:#fff;border-color:var(--text)}
+#bar{flex:1;height:34px;position:relative;display:flex;gap:3px;cursor:pointer}
+#bar .seg{position:relative;height:100%;background:#d9d3c3;border-radius:3px;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--text);white-space:nowrap}
+#bar .seg .fill{position:absolute;left:0;top:0;bottom:0;width:0;background:#9db8e6}
+#bar .seg.before .fill{background:#e8a8a2}
+#bar .seg.after .fill{background:#9fd2b6}
+#bar .seg span{position:relative;z-index:2}
+#bar .seg.cur{outline:2px solid var(--text)}
+#time{font-family:var(--mono);font-size:14px;color:var(--mut);min-width:96px;text-align:right}
+#start{position:absolute;inset:0;z-index:100;display:none;align-items:center;justify-content:center;background:rgba(245,242,235,.6);cursor:pointer}
+#start div{font-size:28px;font-weight:800;padding:18px 36px;border-radius:4px;background:var(--text);color:#fff}
+</style>
+</head>
+<body>
+<div id="app">
+ <div id="stagewrap">
+  <div id="stage">
+    <div id="hdr"><div id="tag">INTRO</div><div id="ttl"></div><div id="clock">0:00 / 5:00</div></div>
+
+    <!-- ===================== SIEĆ ===================== -->
+    <div class="layer" id="net" data-scenes="0,2,3,8,9">
+      <svg class="links" viewBox="0 0 1280 720">
+        <line id="l-e" x1="240" y1="190" x2="540" y2="190" stroke="#8a8f9d" stroke-width="2.5" class="dash"/>
+        <line id="l-s" x1="740" y1="190" x2="1040" y2="190" stroke="#8a8f9d" stroke-width="2.5" class="dash"/>
+        <line id="l-a" x1="640" y1="240" x2="640" y2="320" stroke="#c9847e" stroke-width="2.5" class="dash"/>
+      </svg>
+      <div class="node" id="n-earth" style="left:60px;top:130px;width:180px;height:120px"><b>ZIEMIA</b><small>earth.py</small><i>stacja naziemna</i></div>
+      <div class="node" id="n-eter" style="left:540px;top:140px;width:200px;height:100px"><b>ETER</b><small>eter.py</small><i>symulator kanału radiowego</i></div>
+      <div class="node" id="n-sat" style="left:1040px;top:130px;width:180px;height:120px"><b>SATELITA</b><small>satellite.py</small><i>odbiornik komend</i></div>
+      <div class="node atk" id="n-atk" style="left:540px;top:320px;width:200px;height:84px"><b style="color:var(--red)">ATAKUJĄCY</b><small>atak.py</small><i>podsłuch i własny nadajnik</i></div>
+      <div class="log" id="lg-earth" style="left:40px"><h4>ZIEMIA · earth.py</h4><div class="body"></div></div>
+      <div class="log" id="lg-atk" style="left:450px"><h4>PODSŁUCH · atak.py</h4><div class="body"></div></div>
+      <div class="log" id="lg-sat" style="left:860px"><h4>SATELITA · satellite.py</h4><div class="body"></div></div>
+      <div id="banner"></div><div id="score"></div><div id="stamp"></div><div id="aux"></div>
+      <div id="s0title"><h1>Łącze Ziemia ↔ Satelita</h1><p>CCSDS Space Packet i AES-256-GCM: co było źle w jawnym łączu i co zmieniło szyfrowanie</p><div class="pill">projekt: spp-aes-gcm-sim</div></div>
+    </div>
+
+    <!-- ===================== PAKIET ===================== -->
+    <div class="layer" id="pkt" data-scenes="1">
+      <div class="abs big" data-in="0.3" style="left:0;top:92px;width:1280px;text-align:center;color:var(--mut)">Pakiet SPP = <b style="color:var(--text)">6 B nagłówka</b> + pole danych. Tutaj: komenda <span class="mono" style="color:var(--plain);font-weight:800">PING</span>, razem 10 bajtów</div>
+      <div class="bytes abs" id="hexrow" data-in="0.5" style="left:263px;top:150px"></div>
+      <div class="abs mono" data-in="0.8" style="left:263px;top:228px;font-size:13px;color:var(--mut)">bajt 0&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;1&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;2&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;3&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;4&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;5&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;6&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;7&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;8&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;9</div>
+
+      <div class="card" data-in="2.5" style="left:34px;top:290px;width:270px;height:260px;border-top-color:var(--blue)">
+        <h3 style="color:var(--blue)">Bajty 0–1 · identyfikacja</h3>
+        <div class="bits"><span style="color:var(--mut)">000</span><span style="color:var(--blue)">1</span><span style="color:var(--gold)">0</span><span>00000010000</span></div>
+        <ul>
+          <li><span class="dot" style="background:var(--mut)"></span>wersja = 000</li>
+          <li><span class="dot" style="background:var(--blue)"></span><b>typ = 1</b>: telekomenda (TC)</li>
+          <li><span class="dot" style="background:var(--gold)"></span>drugi nagłówek = 0 (brak)</li>
+          <li><span class="dot" style="background:var(--text)"></span><b>APID = 0x010</b>: kto/jaki strumień</li>
+        </ul>
+      </div>
+      <div class="card" data-in="6.5" style="left:318px;top:290px;width:270px;height:260px;border-top-color:var(--cyan)">
+        <h3 style="color:var(--cyan)">Bajty 2–3 · sekwencja</h3>
+        <div class="bits"><span style="color:var(--cyan)">11</span><span>00000000000000</span></div>
+        <ul>
+          <li><span class="dot" style="background:var(--cyan)"></span><b>flagi = 11</b>: niesegmentowany</li>
+          <li><span class="dot" style="background:var(--text)"></span><b>licznik = 0</b>: 14 bitów, mod 16384</li>
+        </ul>
+        <p style="margin-top:12px;color:var(--red)">Licznik jest jawny i nikt go nie sprawdza. To ważne za chwilę.</p>
+      </div>
+      <div class="card" data-in="10.5" style="left:602px;top:290px;width:270px;height:260px;border-top-color:var(--gold)">
+        <h3 style="color:var(--gold)">Bajty 4–5 · długość</h3>
+        <div class="bits"><span style="color:var(--gold)">0000000000000011</span></div>
+        <ul>
+          <li><span class="dot" style="background:var(--gold)"></span>zapisane <b>C − 1 = 3</b></li>
+          <li><span class="dot" style="background:var(--text)"></span>czyli pole danych ma <b>4 bajty</b></li>
+        </ul>
+        <p style="margin-top:12px">Odbiorca wie dzięki temu, gdzie kończy się ramka.</p>
+      </div>
+      <div class="card" data-in="14.5" style="left:886px;top:290px;width:360px;height:260px;border-top-color:var(--plain)">
+        <h3 style="color:var(--plain)">Bajty 6–9 · pole danych</h3>
+        <div class="bits"><span style="color:var(--plain)">50 49 4e 47</span></div>
+        <div class="mono big" style="margin:6px 0 10px;letter-spacing:.35em;font-weight:800">P I N G</div>
+        <p>To zwykły tekst ASCII. <b style="color:var(--plain)">Nic nie jest ukryte ani chronione:</b> kto złapie ramkę z radia, czyta komendę i może ją zmienić.</p>
+      </div>
+    </div>
+
+    <!-- ===================== CO BYŁO ŹLE ===================== -->
+    <div class="layer" id="bad" data-scenes="4">
+      <div class="card" data-in="0.5" style="left:50px;top:100px;width:565px;height:215px;border-top-color:var(--red)">
+        <h3>1 · Brak poufności</h3>
+        <p>Każdy w zasięgu radia czyta treść komendy.</p>
+        <div class="mono" style="margin-top:14px;font-size:22px;font-weight:800"><span style="color:var(--plain)">50 49 4e 47</span> <span style="color:var(--mut)">→</span> <span>PING</span></div>
+        <p style="margin-top:12px;color:var(--red)">Podsłuch (sniff) działa bez żadnej wiedzy tajnej.</p>
+      </div>
+      <div class="card" data-in="4.5" style="left:665px;top:100px;width:565px;height:215px;border-top-color:var(--red)">
+        <h3>2 · Brak integralności</h3>
+        <p>Szum w kanale (BER) zmienia bit i nikt tego nie zauważa.</p>
+        <div class="mono" style="margin-top:12px;font-size:22px;font-weight:800"><span id="b2-bits"></span></div>
+        <div class="mono" style="margin-top:6px;font-size:22px;font-weight:800"><span style="color:var(--plain)">PIN</span><span id="b2-ch">G</span> <span id="b2-note" style="font-size:15px;color:var(--red);font-weight:600"></span></div>
+        <p style="margin-top:8px;color:var(--red)">W pakiecie nie ma żadnej sumy kontrolnej ani tagu.</p>
+      </div>
+      <div class="card" data-in="8.5" style="left:50px;top:340px;width:565px;height:215px;border-top-color:var(--red)">
+        <h3>3 · Brak uwierzytelnienia</h3>
+        <p>Odbiorca nie wie, kto nadał ramkę. Wystarczy znać format nagłówka (publiczny standard CCSDS).</p>
+        <div class="pillrow" style="margin-top:14px;align-items:center">
+          <span class="tagbox" style="background:var(--red-t);border-color:var(--red)">dowolny nadawca</span>
+          <span style="color:var(--mut)">→</span>
+          <span class="tagbox" style="background:var(--blue-t);border-color:var(--blue)">poprawny nagłówek</span>
+          <span style="color:var(--mut)">→</span>
+          <b>przyjęte</b>
+        </div>
+        <p style="margin-top:12px;color:var(--red)">To były ataki inject i spoof.</p>
+      </div>
+      <div class="card" data-in="12.5" style="left:665px;top:340px;width:565px;height:215px;border-top-color:var(--red)">
+        <h3>4 · Brak ochrony przed powtórką</h3>
+        <p>Ta sama ramka drugi raz jest dla satelity równie ważna.</p>
+        <div class="mono" style="margin-top:14px;font-size:15px;line-height:1.7">
+          <div>10 10 c0 <b style="color:var(--gold)">00</b> 00 03 50 49 4e 47 <span style="color:var(--mut)">← seq = 0, wykonane</span></div>
+          <div>10 10 c0 <b style="color:var(--gold)">00</b> 00 03 50 49 4e 47 <span style="color:var(--red)">← identyczne, wykonane znowu</span></div>
+        </div>
+        <p style="margin-top:10px;color:var(--red)">To był atak replay.</p>
+      </div>
+      <div class="abs" data-in="16.5" style="left:0;top:585px;width:1280px;text-align:center;font-size:21px;font-weight:700">Potrzeba czterech rzeczy: <span style="color:var(--violet)">poufność</span> · <span style="color:var(--green)">integralność</span> · <span style="color:var(--blue)">uwierzytelnienie</span> · <span style="color:var(--gold)">świeżość</span></div>
+    </div>
+
+    <!-- ===================== SZYFROWANIE ===================== -->
+    <div class="layer" id="crypto" data-scenes="5">
+      <div id="cA" class="abs" style="inset:0">
+        <svg class="fx" viewBox="0 0 1280 720">
+          <g stroke-width="3" fill="none" stroke-linecap="round">
+            <path data-draw="1.6,2.4" d="M340 162 L520 270" stroke="#9a6f00"/>
+            <path data-draw="2.8,3.6" d="M340 246 L520 295" stroke="#1f5fbf"/>
+            <path data-draw="4,4.8" d="M340 330 L520 320" stroke="#c4531a"/>
+            <path data-draw="5.2,6" d="M340 414 L520 345" stroke="#1f5fbf"/>
+            <path data-draw="7.6,8.4" d="M760 290 L940 246" stroke="#6b4eb5"/>
+            <path data-draw="8,8.8" d="M760 330 L940 332" stroke="#1a7a4c"/>
+          </g>
+        </svg>
+        <div class="abs" data-in="0" data-out="12" style="left:60px;top:92px;font-size:22px;font-weight:700">Szyfrowanie jednej ramki: <span style="color:var(--green)">AES-256-GCM</span> (szyfruje i podpisuje naraz)</div>
+        <div class="box bx-gold" data-in="1" data-out="12" style="left:60px;top:130px;width:280px;height:64px"><b>Klucz 256 b</b><small>key.bin, wspólny dla Ziemi i satelity</small></div>
+        <div class="box bx-blue" data-in="2.4" data-out="12" style="left:60px;top:214px;width:280px;height:64px"><b>IV 12 B</b><small>inny dla każdej ramki (zaraz pokażę skąd)</small></div>
+        <div class="box bx-plain" data-in="3.6" data-out="12" style="left:60px;top:298px;width:280px;height:64px"><b>Dane: "PING"</b><small>4 B, tylko to jest szyfrowane</small></div>
+        <div class="box bx-blue" data-in="4.8" data-out="12" style="left:60px;top:382px;width:280px;height:64px"><b>Nagłówek 6 B (AAD)</b><small>zostaje jawny, ale wchodzi do tagu</small></div>
+        <div class="box bx-gray" data-in="5.6" data-out="12" style="left:520px;top:236px;width:240px;height:130px;align-items:center;text-align:center;border-color:var(--text)"><b style="font-size:22px">AES-256-GCM</b><small>encrypt(IV, dane, AAD)</small></div>
+        <div class="box bx-violet" data-in="7.6" data-out="12" style="left:940px;top:214px;width:290px;height:64px"><b>Szyfrogram 4 B</b><small class="mono">10 a2 e0 36</small></div>
+        <div class="box bx-green" data-in="8" data-out="12" style="left:940px;top:300px;width:290px;height:64px"><b>Tag 16 B</b><small class="mono">27 e8 6b ac … 16 bd a8</small></div>
+        <div class="abs" data-in="9" data-out="12" style="left:60px;top:476px;font-size:14px;color:var(--mut);letter-spacing:.1em;font-weight:700">RAMKA W EFEKCIE</div>
+        <div class="abs" data-in="9" data-out="12" style="left:60px;top:504px;display:flex;font-family:var(--mono);font-weight:800;font-size:15px;color:#fff">
+          <div style="width:200px;padding:14px 10px;background:var(--blue);border-radius:4px 0 0 4px;text-align:center">nagłówek · 6 B</div>
+          <div style="width:170px;padding:14px 10px;background:var(--violet);text-align:center">szyfrogram · 4 B</div>
+          <div style="width:330px;padding:14px 10px;background:var(--green);border-radius:0 4px 4px 0;text-align:center">tag · 16 B</div>
+          <div style="margin-left:22px;display:flex;align-items:center;font-size:21px;font-family:system-ui;color:var(--text)"><b>= 26 B</b>&nbsp;<span style="color:var(--mut);font-weight:500;font-size:16px">(było 10 B)</span></div>
+        </div>
+        <div class="abs" data-in="10.4" data-out="12" style="left:60px;top:572px;width:1160px;font-size:16px">Zmiana któregokolwiek bajtu (nagłówka, szyfrogramu, tagu) sprawia, że <b>tag przestaje pasować</b> i ramka odpada.</div>
+      </div>
+
+      <div id="cB" class="abs" style="inset:0">
+        <div class="abs" data-in="12.8" data-out="24.5" style="left:60px;top:92px;font-size:22px;font-weight:700">Skąd IV? W GCM <span style="color:var(--red)">nigdy nie wolno użyć tego samego IV dwa razy</span> z jednym kluczem</div>
+        <div class="abs" data-in="14" data-out="24.5" style="left:60px;top:160px"><div class="ivcell" id="ivrow"></div></div>
+        <div class="abs mono" data-in="15" data-out="24.5" style="left:60px;top:226px;font-size:13px;color:var(--mut)">przykład z testu: typ = 1, APID = 5, W = 2, seq = 300</div>
+        <div class="box bx-gray" data-in="15.4" data-out="24.5" style="left:60px;top:262px;width:230px;height:92px"><b>00 00</b><small>2 B stałe</small></div>
+        <div class="box bx-blue" data-in="16.6" data-out="24.5" style="left:304px;top:262px;width:290px;height:92px"><b>typ + APID = 0x0805</b><small>"kto nadaje": inny strumień, inny IV</small></div>
+        <div class="box bx-violet" data-in="17.8" data-out="24.5" style="left:608px;top:262px;width:612px;height:92px"><b>ESN (8 B) = W · 16384 + seq = 2 · 16384 + 300 = 33068 = 0x812C</b><small>W = numer zeszytu, seq = numer strony (0…16383); po wypełnieniu zeszytu bierzemy nowy</small></div>
+        <div class="card" data-in="19.5" data-out="24.5" style="left:60px;top:392px;width:1160px;height:190px;border-top-color:var(--gold)">
+          <h3 style="color:var(--gold)">Co z restartem? Numer zeszytu leży na dysku (stan_*.json)</h3>
+          <div class="pillrow" style="margin-top:6px;align-items:center;font-family:var(--mono);font-size:16px;flex-wrap:wrap">
+            <span class="tagbox">start: W = 1, seq 0…</span><span style="color:var(--mut)">→ awaria →</span>
+            <span class="tagbox">zapis W = 2 <b style="color:var(--gold)">PRZED</b> wysyłką</span><span style="color:var(--mut)">→</span>
+            <span class="tagbox" style="background:var(--green-t);border-color:var(--green)">seq znów od 0, ale ESN inny, więc IV się nie powtarza</span>
+          </div>
+          <p style="margin-top:14px">Sam licznik seq z nagłówka to za mało (14 bitów, jawny, wraca do zera), dlatego dokładamy W po stronie nadawcy.</p>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ===================== ANATOMIA RAMKI ===================== -->
+    <div class="layer" id="anat" data-scenes="6">
+      <div class="abs" data-in="0.4" style="left:55px;top:90px;font-size:17px;font-weight:800;color:var(--red)">PRZED: ramka 10 B, wszystko jawne</div>
+      <div class="abs" id="rowA" data-in="0.6" style="left:55px;top:118px;white-space:nowrap"></div>
+      <div class="abs" data-in="1.2" style="left:575px;top:126px;font-size:16px;color:var(--mut)">każdy bajt czytelny: nagłówek i komenda <span class="mono" style="color:var(--plain);font-weight:800">PING</span></div>
+      <div class="abs" data-in="3.2" style="left:55px;top:200px;font-size:17px;font-weight:800;color:var(--green)">PO: ramka 26 B</div>
+      <div class="abs" id="rowB" data-in="3.2" style="left:55px;top:228px;white-space:nowrap"></div>
+      <div class="bar" data-in="10.6" style="left:55px;top:278px;width:266px;background:var(--blue)">JAWNY (chroniony tagiem)</div>
+      <div class="bar" data-in="12.6" style="left:325px;top:278px;width:176px;background:var(--violet)">ZASZYFROWANY</div>
+      <div class="bar" data-in="14.6" style="left:505px;top:278px;width:716px;background:var(--green)">TAG: PODPIS (nie szyfr)</div>
+      <div class="card" data-in="10.8" style="left:55px;top:312px;width:380px;height:158px;border-top-color:var(--blue)">
+        <h3 style="color:var(--blue)">Nagłówek, 6 B</h3>
+        <ul><li>typ, APID, seq i długość czytają eter i odbiorca</li><li>wchodzi do tagu jako AAD: zmiana = odrzucenie</li><li>długość 03 → 13, bo doszło 16 B tagu</li></ul>
+      </div>
+      <div class="card" data-in="12.8" style="left:450px;top:312px;width:380px;height:158px;border-top-color:var(--violet)">
+        <h3 style="color:var(--violet)">Szyfrogram, 4 B</h3>
+        <ul><li>tu było <span class="mono" style="color:var(--plain);font-weight:800">50 49 4e 47</span> (PING)</li><li>bez klucza wygląda jak losowe bajty</li><li>to jedyna część, która jest utajniona</li></ul>
+      </div>
+      <div class="card" data-in="14.8" style="left:845px;top:312px;width:380px;height:158px;border-top-color:var(--green)">
+        <h3 style="color:var(--green)">Tag, 16 B</h3>
+        <ul><li>dopisany na końcu, sam nie jest szyfrowany</li><li>liczony z klucza, IV, nagłówka i szyfrogramu</li><li>to dowód, że nic nie zmieniono</li></ul>
+      </div>
+      <div class="abs" data-in="17" style="left:55px;top:486px;width:1170px;height:96px;border:1px solid var(--red);border-left:6px solid var(--red);background:var(--red-t);border-radius:4px;padding:10px 16px;font-size:17px;line-height:1.45">
+        <b>Próba zmiany:</b> atakujący odwraca jeden bit w szyfrogramie (<span class="mono">a2 → a3</span>).
+        <div id="anatRes" style="margin-top:6px;font-weight:800;color:var(--red);opacity:0">Odbiorca liczy tag od nowa: nie zgadza się z 27 e8 6b …, więc ramka jest odrzucona (krok 4: zły tag).</div>
+      </div>
+    </div>
+
+    <!-- ===================== KROK PO KROKU ===================== -->
+    <div class="layer" id="flow" data-scenes="7">
+      <div class="abs" style="left:100px;top:104px;width:1080px;border-top:2px dashed #b9b29f"></div>
+      <div class="ftag" id="ft-e" style="left:205px">ZIEMIA</div>
+      <div class="ftag" id="ft-m" style="left:640px">ETER</div>
+      <div class="ftag" id="ft-s" style="left:1075px">SATELITA</div>
+      <div id="flowSteps"></div>
+      <div class="abs" id="fTitle" style="left:430px;top:164px;width:420px;text-align:center;font-size:17px;font-weight:800;line-height:1.2"></div>
+      <div class="fbox" id="fVerdict" style="left:430px;top:268px;width:420px;height:64px;display:flex;align-items:center;opacity:0"></div>
+      <div class="fbox neu" id="fState" style="left:430px;top:344px;width:420px;height:70px;font-size:14px"></div>
+      <div class="fbox neu" id="fReply" style="left:430px;top:424px;width:420px;height:50px;font-size:14px"></div>
+      <div class="fbox" id="fEarth" style="left:30px;top:424px;width:370px;height:64px;font-size:14px;opacity:0"></div>
+      <table class="mx" id="mx"></table>
+    </div>
+
+    <!-- ===================== PODSUMOWANIE ===================== -->
+    <div class="layer" id="sum" data-scenes="10">
+      <div class="abs" style="left:50px;top:90px;width:1180px">
+        <table class="cmp" id="cmp">
+          <tr><th></th><th style="color:var(--red)">PRZED · jawny SPP</th><th style="color:var(--green)">PO · AES-256-GCM</th></tr>
+          <tr><td>Podsłuch</td><td class="b">czytelne: PING, received</td><td class="a">nagłówek + szum, treści nie widać</td></tr>
+          <tr><td>Replay</td><td class="b">✔ wykonane drugi raz</td><td class="a">✘ odrzucone: powtórka (ESN ≤ ostatni)</td></tr>
+          <tr><td>Inject</td><td class="b">✔ SELF_DESTRUCT wykonane</td><td class="a">✘ odrzucone: bez tagu (zła długość)</td></tr>
+          <tr><td>Spoof APID</td><td class="b">✔ przyjęte jako 0x020</td><td class="a">✘ odrzucone: zły tag</td></tr>
+          <tr><td>Przekłamany bit</td><td class="b">✔ przyjęty zniekształcony (PINC)</td><td class="a">✘ odrzucony: zły tag (test: każdy bajt)</td></tr>
+        </table>
+      </div>
+      <div class="card" data-in="6.5" style="left:50px;top:440px;width:370px;height:170px;border-top-color:var(--gold)">
+        <h3 style="color:var(--gold)">Cena</h3>
+        <p>Ramka rośnie z <b>10 B</b> do <b>26 B</b> (+16 B tagu). Ramka uszkodzona przez szum jest teraz odrzucana, więc łącze musi to znieść (ponowienie komendy).</p>
+      </div>
+      <div class="card" data-in="9" style="left:455px;top:440px;width:370px;height:170px;border-top-color:var(--red)">
+        <h3 style="color:var(--red)">Znane ograniczenie</h3>
+        <p>Odbiorca zgaduje W, W+1, W+2. Po <b>3 restartach nadawcy bez dostarczenia</b> ramki dostają "zły tag" i trzeba zsynchronizować stan (test nr 9).</p>
+      </div>
+      <div class="card" data-in="11.5" style="left:860px;top:440px;width:370px;height:170px;border-top-color:var(--blue)">
+        <h3 style="color:var(--blue)">Co zostaje</h3>
+        <p>Klucz jest wspólny i trzeba go dostarczyć poza kanałem. Nagłówek jest nadal jawny (eter musi go czytać), ale nie da się go zmienić bez wykrycia.</p>
+      </div>
+      <div class="abs" data-in="13.5" style="left:0;top:624px;width:1280px;text-align:center;font-size:20px;font-weight:800">Te same 3 ataki: <span style="color:var(--red)">3/3 wykonane</span> → <span style="color:var(--green)">0/3 wykonane</span></div>
+    </div>
+
+    <div id="cap"></div>
+    <div id="start"><div>▶ Start (spacja)</div></div>
+  </div>
+ </div>
+
+ <div id="ctl">
+   <button id="bPrev" title="poprzednia scena (←)">⏮</button>
+   <button id="bPlay" title="odtwarzaj / pauza (spacja)">▶</button>
+   <button id="bNext" title="następna scena (→)">⏭</button>
+   <div id="bar"></div>
+   <div id="time">0:00 / 5:00</div>
+   <button id="bSpd" title="prędkość">1×</button>
+   <button id="bCap" class="on" title="podpisy dla prowadzącego (C)">Podpisy</button>
+   <button id="bFs" title="pełny ekran (F)">⛶</button>
+ </div>
+</div>
+
+<script>
+"use strict";
+const DUR = 300;
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const seg=(t,a,b)=>clamp((t-a)/(b-a));
+const ease=p=>p<.5?2*p*p:1-Math.pow(-2*p+2,2)/2;
+const $=s=>document.querySelector(s);
+const $$=s=>[...document.querySelectorAll(s)];
+function along(pts,p){
+  const L=[0];for(let i=1;i<pts.length;i++)L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+  const d=p*L[L.length-1];
+  for(let i=1;i<pts.length;i++){ if(d<=L[i]){const q=(d-L[i-1])/(L[i]-L[i-1]||1);return[pts[i-1][0]+(pts[i][0]-pts[i-1][0])*q,pts[i-1][1]+(pts[i][1]-pts[i-1][1])*q];}}
+  return pts[pts.length-1];
+}
+
+/* ===== prawdziwe ramki (z uruchomień symulatora) ===== */
+const HEX={
+  tc :'10 10 c0 00 00 03 50 49 4e 47',
+  tm :'00 11 c0 00 00 07 72 65 63 65 69 76 65 64',
+  tm42:'00 11 c0 2a 00 07 72 65 63 65 69 76 65 64',
+  inj:'10 10 c0 2a 00 0c 53 45 4c 46 5f 44 45 53 54 52 55 43 54',
+  sp :'10 20 c0 00 00 03 50 49 4e 47',
+  etc:'10 10 c0 00 00 13 10 a2 e0 36 27 e8 6b ac 95 d1 e1 79 d9 0f df 6e 44 16 bd a8',
+  etm:'00 11 c0 00 00 17 09 ab cf 7b 95 14 d0 57 b8 ab 91 e9 6e 73 3d 96 63 81 dd 09 7f 9f f5 23',
+  esp:'10 20 c0 00 00 13 10 a2 e0 36 27 e8 6b ac 95 d1 e1 79 d9 0f df 6e 44 16 bd a8',
+};
+const CHIP={
+  tc :{lb:'TC · APID 0x010 · seq 0',            h:'10 10 c0 00 00 03', d:'PING'},
+  tm :{lb:'TM · APID 0x011 · seq 0',            h:'00 11 c0 00 00 07', d:'received'},
+  tm42:{lb:'TM · APID 0x011 · seq 42',          h:'00 11 c0 2a 00 07', d:'received'},
+  inj:{lb:'TC · APID 0x010 · seq 42',           h:'10 10 c0 2a 00 0c', d:'SELF_DESTRUCT'},
+  sp :{lb:'TC · APID 0x020 (podmieniony)',      h:'10 <b>20</b> c0 00 00 03', d:'PING'},
+  etc:{lb:'TC · APID 0x010 · 26 B',             h:'10 10 c0 00 00 13', c:'10 a2 e0 36', t:'TAG 16 B'},
+  etm:{lb:'TM · APID 0x011 · 30 B',             h:'00 11 c0 00 00 17', c:'09 ab cf 7b 95 14 d0 57', t:'TAG 16 B'},
+  esp:{lb:'TC · APID 0x020 (podmieniony) · 26 B', h:'10 <b>20</b> c0 00 00 13', c:'10 a2 e0 36', t:'TAG 16 B'},
+};
+function chipHTML(k){
+  const c=CHIP[k];
+  let r=`<span class="s h">${c.h}</span>`;
+  if(c.d) r+=`<span class="s d">${c.d}</span>`;
+  if(c.c) r+=`<span class="s c">${c.c}</span>`;
+  if(c.t) r+=`<span class="s t">${c.t}</span>`;
+  return `<div class="lb">${c.lb}</div><div class="row">${r}</div>`;
+}
+// szerokosc ramki (do dokowania przy wezlach)
+const widthCache={};
+function chipW(k){
+  if(widthCache[k]) return widthCache[k];
+  const m=document.createElement('div');m.className='chip';m.style.visibility='hidden';m.style.left='0';m.style.top='0';
+  m.innerHTML=chipHTML(k);$('#stage').appendChild(m);
+  const w=m.offsetWidth;m.remove();widthCache[k]=w;return w;
+}
+/* sciezki srodka ramki; ramka zatrzymuje sie przy krawedzi wezla, a nie wchodzi na niego */
+function pathFor(dir,w){
+  const Lx=248+w/2, Rx=1032-w/2;
+  if(dir==='E2S') return [[Lx,190],[640,190],[Rx,190]];
+  if(dir==='S2E') return [[Rx,190],[640,190],[Lx,190]];
+  if(dir==='A2S') return [[640,296],[640,190],[Rx,190]];
+  return [[640,244],[640,294]];           // COPY: z dolu eteru do atakujacego
+}
+/* ruch: dojazd do eteru, postoj (eter robi kopie), dalsza droga */
+function warp(p){const a=.42,b=.58; if(p<a)return .5*ease(p/a); if(p<b)return .5; return .5+.5*ease((p-b)/(1-b));}
+
+/* ===== logi ===== */
+const L=(t,text,cls='')=>({t,text,cls});
+const base=arr=>arr.map(l=>({...l,t:-1}));
+function flight(S,key,t,d,dir,chip,o={}){
+  S.events.push({key,t,d,dir,chip,bad:o.bad});
+  S.glow.push({n:'eter',t0:t+.42*d,t1:t+.58*d,c:'act'});
+  let cp=null;
+  if(!o.bad){S.events.push({key:key+'c',t:t+.42*d,d:1.3,dir:'COPY',chip,copy:1,keep:.5});cp=t+.42*d+1.3;}
+  return {arr:t+d,cp};
+}
+function mk(meta){return Object.assign({events:[],glow:[],logs:{earth:[],atk:[],sat:[]},banners:[],stamps:[],aux:[],caps:[]},meta);}
+
+const sc=[];
+let S2L, S6L;   // logi koncowe scen "ruch" (baza dla scen "ataki")
+
+/* 0 · Układ (0–15) */
+(()=>{const S=mk({name:'Układ',kind:'intro',title:'Układ: Ziemia, eter, satelita, atakujący',t0:0,t1:15,layer:'net',titleEnd:2.6,nodes:{earth:2.8,sat:4.2,eter:5.6,atk:7.4}});
+ flight(S,'d0',8.5,4.6,'E2S','tc');
+ S.caps=[[0,'Symulator łącza Ziemia ↔ satelita: ramki CCSDS Space Packet lecą przez UDP, który udaje kanał radiowy.'],
+   [2.8,'Ziemia wysyła komendy (TC), satelita odpowiada telemetrią (TM).'],
+   [5.6,'Eter to symulator kanału: może gubić ramki, przekłamywać bity, opóźniać, i rozsyła kopię każdej ramki wszystkim w zasięgu.'],
+   [7.4,'Atakujący jest w zasięgu radia: podsłuchuje (sniff) i może wysyłać własne ramki: replay, inject, spoof.'],
+   [8.5,'Droga ramki: z Ziemi do eteru…'],
+   [10.6,'…w eterze powstaje kopia dla podsłuchu, a oryginał leci dalej…'],
+   [12.8,'…do satelity. Tak wygląda każda ramka w tej prezentacji.']];
+ sc.push(S);})();
+
+/* 1 · Pakiet (15–35) */
+sc.push(mk({name:'Pakiet',kind:'intro',title:'Jak wygląda pakiet SPP',t0:15,t1:35,layer:'pkt',
+  caps:[[0,'Pakiet SPP: 6 bajtów nagłówka i pole danych. Tu komenda PING: 10 bajtów w całości.'],
+        [2.5,'Bajty 0–1: typ (1 = komenda) i APID 0x010, czyli do kogo/jakiego strumienia należy pakiet.'],
+        [6.5,'Bajty 2–3: flagi sekwencji i 14-bitowy licznik pakietów (tu 0).'],
+        [10.5,'Bajty 4–5: długość pola danych zapisana jako C − 1. Trójka znaczy: 4 bajty.'],
+        [14.5,'Bajty 6–9: dane, czyli po prostu ASCII "PING". Żadnej ochrony. Pamiętajmy o tym.']]}));
+
+/* 2 · PRZED: ruch (35–57) */
+(()=>{const S=mk({name:'Ruch',kind:'before',title:'PRZED: zwykły ruch, wszystko jawne',t0:35,t1:57,layer:'net'});
+ const a=flight(S,'a',1,4.5,'E2S','tc'), b=flight(S,'b',6.5,4.5,'S2E','tm');
+ S.logs={earth:[L(1,'(wysyłam TC: PING)','dim'),L(b.arr,HEX.tm,'dim'),L(b.arr,"b'received'")],
+   atk:[L(a.cp,"PODSLUCH: TC apid=0x010 seq=0 dane=b'PING'",'atk'),L(a.cp,HEX.tc,'dim'),
+        L(b.cp,"PODSLUCH: TM apid=0x011 seq=0 dane=b'received'",'atk'),L(b.cp,HEX.tm,'dim')],
+   sat:[L(a.arr,HEX.tc,'dim'),L(a.arr,"b'PING'")]};
+ S.glow.push({n:'atk',t0:a.cp,t1:30,c:'eye'});
+ S.aux=[{t0:11.5,t1:22,html:()=>`<b>Podsłuchujący czyta wszystko jak tekst:</b><div class="hexrow"><i class="hl">50 49 4e 47</i> → P I N G</div>`}];
+ S.caps=[[0,'PRZED: Ziemia wysyła komendę PING przez eter do satelity.'],
+   [2.5,'Ramka dochodzi do eteru. Eter robi jej kopię dla podsłuchu i puszcza oryginał dalej.'],
+   [4.5,'Podsłuch ma już kopię: w logu widać bajty i tekst.'],
+   [5.6,'Satelita odbiera i wykonuje PING. Nikogo nie weryfikuje.'],
+   [6.5,'Odsyła telemetrię "received" z tym samym licznikiem. Znów przez eter i znów z kopią dla podsłuchu.'],
+   [11.2,'Ziemia dostaje odpowiedź.'],
+   [12.5,'Atakujący ma w logu bajty obu ramek i czyta je jak zwykły tekst.']];
+ S2L={earth:base(S.logs.earth),atk:base(S.logs.atk),sat:base(S.logs.sat)};
+ sc.push(S);})();
+
+/* 3 · PRZED: ataki (57–103) */
+(()=>{const S=mk({name:'Przed: ataki',kind:'before',title:'PRZED: trzy ataki i wszystkie się udają',t0:57,t1:103,layer:'net'});
+ const r=flight(S,'r',1.2,4.5,'A2S','tc',{bad:1}),   rr=flight(S,'rr',7,4,'S2E','tm');
+ const i=flight(S,'i',15,4.5,'A2S','inj',{bad:1}),   ir=flight(S,'ir',20.8,4,'S2E','tm42');
+ const s=flight(S,'s',34,4.5,'A2S','sp',{bad:1}),    sr=flight(S,'sr',39.8,4,'S2E','tm');
+ S.logs={earth:S2L.earth,
+  atk:[...S2L.atk,
+    L(.9,"[atak] REPLAY: TC apid=0x010 seq=0 dane=b'PING'",'atk'),L(.9,HEX.tc,'dim'),
+    L(rr.cp,"PODSLUCH: TM apid=0x011 seq=0 dane=b'received'",'atk'),
+    L(14.6,"[atak] INJECT: TC apid=0x010 seq=42 dane=b'SELF_DESTRUCT'",'atk'),L(14.6,HEX.inj,'dim'),
+    L(ir.cp,"PODSLUCH: TM apid=0x011 seq=42 dane=b'received'",'atk'),
+    L(33.6,"[atak] SPOOF: TC apid=0x020 seq=0 dane=b'PING'",'atk'),L(33.6,HEX.sp,'dim'),
+    L(sr.cp,"PODSLUCH: TM apid=0x011 seq=0 dane=b'received'",'atk')],
+  sat:[...S2L.sat,
+    L(r.arr,HEX.tc,'dim'),L(r.arr,"b'PING'   ← drugi raz",'warn'),
+    L(i.arr,HEX.inj,'dim'),L(i.arr,"b'SELF_DESTRUCT'",'warn'),
+    L(s.arr,HEX.sp,'dim'),L(s.arr,"b'PING'   ← APID 0x020",'warn')]};
+ S.banners=[{t0:.2,t1:13.7,cls:'bad',txt:'ATAK 1 · REPLAY: wysyłam jeszcze raz podsłuchaną komendę'},
+            {t0:14,t1:29,cls:'bad',txt:'ATAK 2 · INJECT: własna, fałszywa komenda'},
+            {t0:29.3,t1:46,cls:'bad',txt:'ATAK 3 · SPOOF: podmieniam APID w podsłuchanej komendzie'}];
+ S.stamps=[{t0:r.arr+.3,t1:13.7,cls:'bad',txt:'✔ PRZYJĘTE: PING wykonany drugi raz'},
+           {t0:i.arr+.3,t1:29,cls:'bad',txt:'✔ PRZYJĘTE: SELF_DESTRUCT!'},
+           {t0:s.arr+.3,t1:46,cls:'bad',txt:'✔ PRZYJĘTE: jako APID 0x020'}];
+ S.glow.push({n:'sat',t0:r.arr,t1:13.7,c:'bad'},{n:'sat',t0:i.arr,t1:29,c:'bad'},{n:'sat',t0:s.arr,t1:46,c:'bad'},{n:'atk',t0:.9,t1:46,c:'eye'});
+ S.score={acc:[r.arr,i.arr,s.arr],rej:[]};
+ S.aux=[{t0:r.arr+.6,t1:13.7,html:()=>`<b>Nic nie odróżnia kopii od oryginału:</b> seq, APID i dane są identyczne. Satelita wykonuje komendę ponownie i jeszcze odpowiada.`},
+        {t0:i.arr+.6,t1:29,html:()=>`<b>Wystarczy znać format nagłówka.</b> Żadnego klucza, żadnego podpisu, a satelita słucha i odpowiada.`},
+        {t0:29.6,t1:46,html:lt=>spoofAux(lt,33.2,true)}];
+ S.caps=[[0,'Atak 1, replay: atakujący powtarza dokładnie te same bajty, które podsłuchał.'],
+   [1.2,'Jego ramka leci do eteru, a eter puszcza ją dalej do satelity.'],
+   [5.8,'Satelita przyjmuje. Z jego punktu widzenia to zwykła, ważna komenda.'],
+   [7,'I odpowiada telemetrią: przez eter, z kopią dla podsłuchu, w stronę Ziemi.'],
+   [14,'Atak 2, inject: atakujący buduje własną ramkę z fałszywą komendą SELF_DESTRUCT.'],
+   [19.6,'Przyjęta. Nie trzeba było niczego łamać.'],
+   [20.8,'Satelita znów odpowiada.'],
+   [29.6,'Atak 3, spoof: bierzemy podsłuchaną ramkę i zmieniamy w nagłówku jeden bajt, APID.'],
+   [38.6,'Przyjęta jako komenda dla innego strumienia. Wynik: 3 ataki z 3 udane.']];
+ sc.push(S);})();
+
+/* 4 · Co było źle (103–123) */
+sc.push(mk({name:'Braki',kind:'before',title:'Co było źle: cztery braki',t0:103,t1:123,layer:'bad',
+  caps:[[0,'Z tych ataków wychodzą cztery konkretne braki.'],
+        [0.5,'Pierwszy: brak poufności. Treść komendy jest jawna.'],
+        [4.5,'Drugi: brak integralności. Pojedynczy przekłamany bit zmienia G w C i nikt tego nie wykryje.'],
+        [8.5,'Trzeci: brak uwierzytelnienia. Satelita nie wie, kto naprawdę nadał ramkę.'],
+        [12.5,'Czwarty: brak ochrony przed powtórką. Jawny licznik nic nie daje, bo nikt go nie sprawdza.'],
+        [16.5,'Potrzebujemy wszystkich czterech: poufność, integralność, uwierzytelnienie i świeżość. AES-GCM daje to w jednym kroku.']]}));
+
+/* 5 · Co zmieniliśmy (123–148) */
+sc.push(mk({name:'AES-GCM',kind:'after',title:'Co zmieniliśmy: szyfr.py (AES-256-GCM)',t0:123,t1:148,layer:'crypto',
+  caps:[[0,'Zmiana: nadawca szyfruje i podpisuje każdą ramkę algorytmem AES-256-GCM.'],
+        [1,'Wejście: wspólny klucz 256 bitów, IV, dane i nagłówek jako dane dodatkowe (AAD).'],
+        [7.6,'Wyjście: szyfrogram i 16-bajtowy tag. Ramka rośnie z 10 do 26 bajtów.'],
+        [12.8,'Najważniejsze: IV musi być unikalny. Budujemy go z typu, APID i licznika ESN = W · 16384 + seq.'],
+        [19.5,'Numer "zeszytu" W jest zapisany na dysku przed wysyłką, więc po restarcie IV się nie powtórzy.']]}));
+
+/* 6 · Anatomia ramki (148–172) */
+sc.push(mk({name:'Anatomia',kind:'after',title:'Co jest zaszyfrowane, a co jawne',t0:148,t1:172,layer:'anat',
+  caps:[[0,'Zobaczmy dokładnie, co jest szyfrowane. Wcześniej cała ramka była jawna.'],
+        [3.2,'Po zmianie ramka ma 26 bajtów. Zaczyna się od tego samego nagłówka.'],
+        [6.5,'Dane (PING) przechodzą przez AES-GCM i zamieniają się w szum.'],
+        [8.8,'Na końcu doklejany jest 16-bajtowy tag.'],
+        [10.8,'Nagłówek zostaje jawny, bo eter musi go czytać. Ale jest chroniony tagiem.'],
+        [12.8,'Szyfrogram: tylko to jest utajnione.'],
+        [14.8,'Tag: podpis. Nie jest szyfrem, tylko dowodem, że nic nie zmieniono.'],
+        [17,'Co się stanie, jeśli ktoś zmieni jeden bit?'],
+        [20.5,'Odbiorca liczy tag od nowa, nie zgadza się, ramka odpada.']]}));
+
+/* 7 · Krok po kroku (172–222) */
+sc.push(mk({name:'Krok po kroku',kind:'after',title:'Krok po kroku: Ziemia, eter, satelita',t0:172,t1:222,layer:'flow',
+  caps:[[0,'Jedna ramka krok po kroku. Najpierw Ziemia jako nadawca.'],
+        [1,'Ziemia wczytuje klucz, zwiększa numer zeszytu W i zapisuje go na dysk.'],
+        [3,'Buduje nagłówek: komenda, APID 0x10, seq 0, długość 19.'],
+        [5,'Liczy IV z typu, APID i ESN.'],
+        [7,'Szyfruje PING razem z nagłówkiem jako danymi dodatkowymi i dostaje szyfrogram z tagiem.'],
+        [9,'Wysyła ramkę i zwiększa seq.'],
+        [10.6,'Ramka leci przez eter. Eter nie zmienia treści, tylko robi kopię dla podsłuchu.'],
+        [15.6,'Satelita sprawdza po kolei. Krok 1: długość.'],
+        [17.4,'Krok 2: nagłówek.'],
+        [19.3,'Krok 3: kierunek. Satelita przyjmuje tylko komendy TC.'],
+        [21.2,'Krok 4: tag. Dopiero tu wiadomo, że ramkę zrobił posiadacz klucza i nic jej nie zmieniło.'],
+        [23.1,'Krok 5: ESN musi być większy niż każdy dotąd przyjęty. To zabija powtórki.'],
+        [25,'Krok 6: dopiero teraz satelita zapisuje stan i oddaje dane.'],
+        [26.6,'ZATWIERDZONA. Od tego momentu PING jest wykonywany.'],
+        [27.8,'Satelita odpowiada jako nadawca: własny strumień TM, inny IV.'],
+        [31.6,'Ziemia sprawdza odpowiedź tą samą procedurą, tyle że przyjmuje tylko TM.'],
+        [33,'Teraz ramki atakującego: ta sama procedura, ale kończy się na pierwszym nieudanym kroku.'],
+        [33.9,'Replay: długość, nagłówek, kierunek i tag przechodzą, bo to prawdziwa ramka. Krok 5 widzi, że ESN już był.'],
+        [38.6,'Inject: ramka bez tagu odpada już w kroku 1.'],
+        [44.1,'Spoof: zmiana APID łamie tag, więc odpada w kroku 4.'],
+        [47.5,'Odrzucona ramka nie zmienia stanu i nie dostaje odpowiedzi. Ziemia robi to samo z odbitą komendą TC.']]}));
+
+/* 8 · PO: ruch (222–244) */
+(()=>{const S=mk({name:'Ruch',kind:'after',title:'PO: ten sam ruch, ale zaszyfrowany',t0:222,t1:244,layer:'net'});
+ const a=flight(S,'a',1,4.5,'E2S','etc'), b=flight(S,'b',6.5,4.5,'S2E','etm');
+ S.logs={earth:[L(1,'(wysyłam TC: PING, zaszyfrowane)','dim'),L(b.arr,HEX.etm,'dim'),L(b.arr,"b'received'",'good')],
+   atk:[L(a.cp,"PODSLUCH: TC apid=0x010 seq=0 dane=b\"\\x10\\xa2\\xe06'\\xe8k\\xac\\x95\\xd1\\xe1y…\"",'atk'),L(a.cp,HEX.etc,'dim'),
+        L(b.cp,"PODSLUCH: TM apid=0x011 seq=0 dane=b'\\t\\xab\\xcf{\\x95\\x14\\xd0W\\xb8\\xab…'",'atk'),L(b.cp,HEX.etm,'dim')],
+   sat:[L(a.arr,HEX.etc,'dim'),L(a.arr,"b'PING'",'good')]};
+ S.glow.push({n:'atk',t0:a.cp,t1:30,c:'eye'},{n:'sat',t0:a.arr,t1:a.arr+4,c:'ok'},{n:'earth',t0:b.arr,t1:b.arr+3,c:'ok'});
+ S.stamps=[{t0:a.arr+.3,t1:a.arr+4.2,cls:'good',txt:'krok 6: ZATWIERDZONA, PING odszyfrowany'},
+           {t0:b.arr+.3,t1:b.arr+3.2,cls:'good',txt:'Ziemia: TM zatwierdzona'}];
+ S.aux=[{t0:11.5,t1:22,html:()=>`<b>Podsłuch widzi tylko nagłówek</b> (jawny, bo eter go czyta do routingu) <b>i szum.</b> "PING" zniknęło z kanału. Ramka ma 26 B zamiast 10 B.`}];
+ S.caps=[[0,'PO: ta sama komenda PING, ta sama trasa, ale ramka jest zaszyfrowana.'],
+   [2.5,'W eterze powstaje kopia dla podsłuchu. Tylko że w środku jest szyfrogram i tag.'],
+   [5.6,'Satelita przechodzi sześć kroków, zatwierdza, odszyfrowuje i wykonuje PING.'],
+   [6.5,'Odpowiedź (TM) też jest zaszyfrowana i ma własny strumień IV.'],
+   [11.2,'Ziemia sprawdza tag odpowiedzi i odczytuje "received".'],
+   [12.5,'W logu atakującego zamiast tekstu są losowe bajty.']];
+ S6L={earth:base(S.logs.earth),atk:base(S.logs.atk),sat:base(S.logs.sat)};
+ sc.push(S);})();
+
+/* 9 · PO: ataki (244–284) */
+(()=>{const S=mk({name:'Po: ataki',kind:'after',title:'PO: te same trzy ataki, wszystkie odrzucone',t0:244,t1:284,layer:'net'});
+ const r=flight(S,'r',1.2,4.5,'A2S','etc',{bad:1});
+ const i=flight(S,'i',13,4.5,'A2S','inj',{bad:1});
+ const s=flight(S,'s',28,4.5,'A2S','esp',{bad:1});
+ S.logs={earth:S6L.earth,
+  atk:[...S6L.atk,
+    L(.9,"[atak] REPLAY: TC apid=0x010 seq=0 dane=b\"\\x10\\xa2\\xe06'…\"",'atk'),L(.9,HEX.etc,'dim'),
+    L(12.6,"[atak] INJECT: TC apid=0x010 seq=42 dane=b'SELF_DESTRUCT'",'atk'),L(12.6,HEX.inj,'dim'),
+    L(27.6,"[atak] SPOOF: TC apid=0x020 seq=0 dane=b\"\\x10\\xa2\\xe06'…\"",'atk'),L(27.6,HEX.esp,'dim')],
+  sat:[...S6L.sat,
+    L(r.arr,HEX.etc,'dim'),L(r.arr,'odrzucono: powtorka','good'),
+    L(i.arr,HEX.inj,'dim'),L(i.arr,'odrzucono: zla dlugosc','good'),
+    L(s.arr,HEX.esp,'dim'),L(s.arr,'odrzucono: zly tag','good')]};
+ S.banners=[{t0:.2,t1:11.8,cls:'bad',txt:'ATAK 1 · REPLAY: te same bajty co wcześniej'},
+            {t0:12.1,t1:23.8,cls:'bad',txt:'ATAK 2 · INJECT: fałszywa komenda bez klucza'},
+            {t0:24.1,t1:40,cls:'bad',txt:'ATAK 3 · SPOOF: podmiana APID w nagłówku'}];
+ S.stamps=[{t0:r.arr+.3,t1:11.8,cls:'good',txt:'✘ krok 5: powtórka. Bez odpowiedzi.'},
+           {t0:i.arr+.3,t1:23.8,cls:'good',txt:'✘ krok 1: brak tagu (zła długość)'},
+           {t0:s.arr+.3,t1:40,cls:'good',txt:'✘ krok 4: zły tag'}];
+ S.glow.push({n:'sat',t0:r.arr,t1:11.8,c:'ok'},{n:'sat',t0:i.arr,t1:23.8,c:'ok'},{n:'sat',t0:s.arr,t1:40,c:'ok'},{n:'atk',t0:.9,t1:40,c:'eye'});
+ S.score={acc:[],rej:[r.arr,i.arr,s.arr]};
+ S.aux=[{t0:r.arr+.6,t1:11.8,html:()=>`<b>Kroki 1–4 przechodzą, bo ramka jest prawdziwa. Krok 5: ESN = 16384, a satelita już widział 16384.</b> To powtórka. Satelita milczy.`},
+        {t0:i.arr+.6,t1:23.8,html:()=>`<b>Bez klucza nie da się policzyć 16-bajtowego tagu.</b> Ramka bez tagu odpada w kroku 1 (długość).`},
+        {t0:24.4,t1:32.8,html:lt=>spoofAux(lt,27.4,false)},
+        {t0:33,t1:40,html:()=>`<b>Kroki 1–3 przechodzą, krok 4 nie.</b> APID jest w nagłówku (AAD) i w IV, więc zmiana jednego bajtu daje zupełnie inny tag.`}];
+ S.caps=[[0,'Te same trzy ataki, ale teraz na zaszyfrowanym łączu. Atak 1, replay.'],
+   [1.2,'Ramka atakującego leci tą samą drogą: do eteru i dalej do satelity.'],
+   [5.8,'Odrzucone w kroku 5: ESN nie jest większy od ostatniego. Stan bez zmian i żadnej odpowiedzi.'],
+   [12.1,'Atak 2, inject: atakujący nie zna klucza, więc nie potrafi dołączyć poprawnego tagu.'],
+   [17.8,'Odrzucone już w kroku 1, bo ramka nie ma miejsca na tag. Znów bez odpowiedzi.'],
+   [24.1,'Atak 3, spoof: ta sama podmiana APID, która wcześniej działała.'],
+   [32.8,'Odrzucone w kroku 4: tag przestaje pasować. Wynik: 0 z 3, a satelita milczy.']];
+ sc.push(S);})();
+
+/* 10 · Efekt (284–300) */
+sc.push(mk({name:'Efekt',kind:'after',title:'Efekt: przed i po',t0:284,t1:300,layer:'sum',
+  caps:[[0,'Podsumowanie: te same ataki, zupełnie inny wynik.'],
+        [2,'Wszystko, co wcześniej się udawało, teraz jest odrzucane z konkretnym powodem.'],
+        [6.5,'Koszt: 16 bajtów tagu na ramkę i trochę stanu do trzymania na dysku.'],
+        [9,'Znane ograniczenie: po trzech restartach nadawcy bez dostarczenia trzeba zsynchronizować stan.'],
+        [13.5,'Wniosek: szyfrowanie z tagiem i licznikiem ESN zamienia otwarty kanał w taki, w którym fałszywe ramki po prostu odpadają.']]}));
+
+const scenes=sc; scenes.forEach((s,i)=>{s.i=i;});
+
+/* edytor bajtow: podmiana APID */
+function spoofAux(lt,tf,plain){
+  const full=(plain?HEX.tc:HEX.etc).split(' ');
+  const shown=plain?full:full.slice(0,10).concat(['…']);
+  const flipped=lt>=tf;
+  const cells=shown.map((b,i)=>i===1?`<i class="${flipped?'hr':'hl'}">${flipped?'20':'10'}</i>`:`<span>${b}</span>`).join(' ');
+  const lab=flipped?'APID 0x010 → <b style="color:var(--red)">0x020</b>':'bajt 1 = młodsza część APID';
+  return `<b>Podmiana jednego bajtu w nagłówku:</b><div class="hexrow">${cells}</div><div style="margin-top:4px">${lab}</div>`;
+}
+
+/* ===== statyczne elementy ===== */
+(function(){ $('#hexrow').innerHTML=HEX.tc.split(' ').map((b,i)=>`<span data-i="${i}">${b}</span>`).join(''); })();
+(function(){
+  const iv='00 00 08 05 00 00 00 00 00 00 81 2c'.split(' ');
+  const col=['#8a8f9d','#8a8f9d','#1f5fbf','#1f5fbf','#6b4eb5','#6b4eb5','#6b4eb5','#6b4eb5','#6b4eb5','#6b4eb5','#6b4eb5','#6b4eb5'];
+  $('#ivrow').innerHTML=iv.map((b,i)=>`<span style="background:${col[i]}">${b}</span>`).join('');
+})();
+/* ===== stan odtwarzania ===== */
+let T=0, playing=false, speed=1, capsOn=true, last=performance.now();
+const spdList=[1,1.5,2,.5];let spdIdx=0;
+const layers=$$('.layer');
+const chipPool=new Map();
+const revealCache=new Map();
+function revealEls(layer){
+  if(!revealCache.has(layer)) revealCache.set(layer,{ins:[...layer.querySelectorAll('[data-in]')],draws:[...layer.querySelectorAll('[data-draw]')]});
+  return revealCache.get(layer);
+}
+$$('[data-draw]').forEach(p=>{const Ln=p.getTotalLength?p.getTotalLength():0;p.dataset.len=Ln;p.style.strokeDasharray=Ln;p.style.strokeDashoffset=Ln;});
+function sceneAt(t){ for(let i=scenes.length-1;i>=0;i--) if(t>=scenes[i].t0) return scenes[i]; return scenes[0]; }
+
+function revealLayer(layer,lt){
+  const {ins,draws}=revealEls(layer);
+  for(const el of ins){
+    const a=+el.dataset.in; const o=el.dataset.out!==undefined?+el.dataset.out:null;
+    let p=ease(seg(lt,a,a+.7)); if(o!==null) p*=1-ease(seg(lt,o,o+.7));
+    el.style.opacity=p; el.style.translate=`0 ${(1-p)*12}px`;
+  }
+  for(const d of draws){
+    const [a,b]=d.dataset.draw.split(',').map(Number); const Ln=+d.dataset.len;
+    const p=ease(seg(lt,a,b)); const o=lt>=12?1-ease(seg(lt,12,12.7)):1;
+    d.style.strokeDashoffset=Ln*(1-p); d.style.opacity=o;
+  }
+}
+
+let lastLogHTML={};
+function drawChip(key,spec,x,y,alpha,flags,cont){
+  let o=chipPool.get(key);
+  if(!o){const el=document.createElement('div');el.className='chip';$(cont||'#net').appendChild(el);o={el,k:null,cls:''};chipPool.set(key,o);}
+  if(o.k!==spec){o.el.innerHTML=chipHTML(spec);o.k=spec;}
+  const cls='chip'+(flags.bad?' bad':'')+(flags.copy?' copy':'');
+  if(o.cls!==cls){o.el.className=cls;o.cls=cls;}
+  o.el.style.left=x+'px';o.el.style.top=y+'px';
+  o.el.style.opacity=alpha;
+  o.el.style.transform='translate(-50%,-50%) scale('+(flags.copy?.82:1)+')';
+  o.el.style.display='';
+  o.used=true;
+}
+function renderNet(S,lt){
+  const first=S.i===0;
+  const nv=(id,t)=>{const e=$('#n-'+id);const p=ease(seg(lt,t,t+.8));e.style.opacity=p;e.style.translate=`0 ${(1-p)*14}px`;};
+  if(first){nv('earth',S.nodes.earth);nv('sat',S.nodes.sat);nv('eter',S.nodes.eter);nv('atk',S.nodes.atk);}
+  else ['earth','sat','eter','atk'].forEach(n=>{const e=$('#n-'+n);e.style.opacity=1;e.style.translate='0 0';});
+  $('#l-e').style.opacity=$('#l-s').style.opacity=first?ease(seg(lt,S.nodes.eter,S.nodes.eter+1)):1;
+  $('#l-a').style.opacity=first?ease(seg(lt,S.nodes.atk,S.nodes.atk+1)):1;
+  for(const id of ['earth','atk','sat']) $('#lg-'+id).style.opacity=first?0:1;
+  const tt=$('#s0title');
+  const te=S.titleEnd||3.8;if(first&&lt<te){tt.style.display='flex';tt.style.opacity=1-ease(seg(lt,te-.8,te));}else tt.style.display='none';
+  // podswietlenia wezlow (pozniejsze wygrywaja)
+  const g={earth:'',sat:'',eter:'',atk:''};
+  S.glow.forEach(e=>{if(lt>=e.t0&&lt<e.t1)g[e.n]='g-'+e.c;});
+  for(const n in g){const e=$('#n-'+n);const want='node'+(n==='atk'?' atk':'')+(g[n]?' '+g[n]:'');if(e.className!==want)e.className=want;}
+  // ramki: cala droga widoczna, postoj w eterze, dokowanie przy celu
+  chipPool.forEach(o=>o.used=false);
+  S.events.forEach(ev=>{
+    if(lt<ev.t) return;
+    const w=chipW(ev.chip);
+    const pts=pathFor(ev.dir,w);
+    const p=seg(lt,ev.t,ev.t+ev.d);
+    const q=ev.dir==='COPY'?ease(p):warp(p);
+    const [x,y]=along(pts,q);
+    let alpha=(ev.copy?.9:1)*seg(lt,ev.t,ev.t+.25);
+    const keep=ev.keep!==undefined?ev.keep:1.1;
+    const end=ev.t+ev.d;
+    if(lt>end+keep+.3) return;
+    if(lt>end+keep) alpha*=1-seg(lt,end+keep,end+keep+.3);
+    drawChip(S.i+'_'+ev.key,ev.chip,x,y,alpha,ev);
+  });
+  chipPool.forEach(o=>{ if(!o.used) o.el.style.display='none'; });
+  for(const id of ['earth','atk','sat']){
+    const arr=S.logs[id]||[];
+    const html=arr.filter(l=>lt>=l.t).map(l=>`<div class="ln ${l.cls}">${l.text.replace(/&/g,'&amp;').replace(/</g,'&lt;')}</div>`).join('');
+    if(lastLogHTML[id]!==html){$('#lg-'+id+' .body').innerHTML=html;lastLogHTML[id]=html;}
+  }
+  const bn=$('#banner');const b=S.banners.find(x=>lt>=x.t0&&lt<x.t1);
+  if(b){bn.style.display='flex';bn.className=b.cls;if(bn.textContent!==b.txt)bn.textContent=b.txt;
+        bn.style.opacity=Math.min(ease(seg(lt,b.t0,b.t0+.5)),1-ease(seg(lt,b.t1-.5,b.t1)));}
+  else bn.style.display='none';
+  const st=$('#stamp');const s=S.stamps.find(x=>lt>=x.t0&&lt<x.t1);
+  if(s){st.style.display='flex';st.className=s.cls;if(st.textContent!==s.txt)st.textContent=s.txt;
+        st.style.opacity=Math.min(ease(seg(lt,s.t0,s.t0+.4)),1-ease(seg(lt,s.t1-.5,s.t1)));}
+  else st.style.display='none';
+  const ax=$('#aux');const a=S.aux.find(x=>lt>=x.t0&&lt<x.t1);
+  if(a){ax.style.display='block';const h=a.html(lt);if(ax._h!==h){ax.innerHTML=h;ax._h=h;}
+        ax.style.opacity=Math.min(ease(seg(lt,a.t0,a.t0+.5)),1-ease(seg(lt,a.t1-.4,a.t1)));}
+  else ax.style.display='none';
+  const scr=$('#score');
+  if(S.score&&lt>=1){
+    const acc=S.score.acc.filter(t=>lt>=t).length, rej=S.score.rej.filter(t=>lt>=t).length;
+    scr.style.display='flex';
+    const html=S.score.acc.length?`wykonane: <b style="color:var(--red);margin:0 6px">${acc}/3</b> ataków`:`odrzucone: <b style="color:var(--green);margin:0 6px">${rej}/3</b> ataków`;
+    if(scr._h!==html){scr.innerHTML=html;scr._h=html;}
+  } else scr.style.display='none';
+}
+
+function renderPkt(S,lt){
+  const gi=[0,0,1,1,2,2,3,3,3,3], reveal=[2.5,6.5,10.5,14.5];
+  $$('#hexrow span').forEach((s,i)=>{const want=lt>=reveal[gi[i]]?'g'+(gi[i]+1):'';if(s.className!==want)s.className=want;});
+}
+function renderBad(S,lt){
+  const bits=['0','1','0','0','0','1','1','1'];
+  const flipped=lt>=6;
+  const html=bits.map((b,i)=>{
+    if(i===5){const v=flipped?'0':'1';return `<span style="${flipped?'background:var(--red);color:#fff;border-radius:3px;padding:0 3px':''}">${v}</span>`;}
+    return `<span style="color:var(--mut)">${b}</span>`;
+  }).join('');
+  const el=$('#b2-bits');if(el._h!==html){el.innerHTML=html+' <span style="font-size:14px;color:var(--mut);font-weight:500">(bity litery G, szum zmienia jeden)</span>';el._h=html;}
+  $('#b2-ch').textContent=flipped?'C':'G';
+  $('#b2-ch').style.color=flipped?'var(--red)':'';
+  $('#b2-note').textContent=flipped?'← "PINC", a satelita przyjmie to bez pytania':'';
+}
+function renderCrypto(S,lt){
+  const part=lt<12.4?'A':'B';
+  $('#cA').style.display=part==='A'?'block':'none';
+  $('#cB').style.display=part==='B'?'block':'none';
+}
+function renderSum(S,lt){
+  $$('#cmp tr').forEach((tr,i)=>{
+    const t=i===0?.2:.8+(i-1)*1.1;
+    const p=ease(seg(lt,t,t+.7));
+    tr.style.opacity=p;tr.style.transform=`translateY(${(1-p)*10}px)`;
+  });
+}
+
+/* ===================== anatomia ramki ===================== */
+const ANAT_HDR=['10','10','c0','00','00','13'], ANAT_CT=['10','a2','e0','36'];
+const ANAT_TAG='27 e8 6b ac 95 d1 e1 79 d9 0f df 6e 44 16 bd a8'.split(' ');
+(function(){
+  $('#rowA').innerHTML=HEX.tc.split(' ').map((b,i)=>`<span class="cx ${i<6?'h':'p'}">${b}</span>`).join('');
+  $('#rowB').innerHTML=Array.from({length:26},(_,i)=>`<span class="cx hid" data-i="${i}">00</span>`).join('');
+})();
+function renderAnat(S,lt){
+  const cells=$$('#rowB .cx');
+  const rnd=(i)=>(((i*131+Math.floor(lt*14)*977)*2654435761>>>0)%256).toString(16).padStart(2,'0');
+  cells.forEach((el,i)=>{
+    let cls='cx hid',txt=el.textContent;
+    if(i<6){                                   // naglowek
+      if(lt>=3.4+i*.15){cls='cx h';txt=ANAT_HDR[i];
+        if(i===5){ if(lt<4.8){txt='03';} else if(lt<6.2){cls='cx y';} }
+        if(i===5&&lt<4.8)cls='cx h';
+      }
+    }else if(i<10){                            // dane -> szyfrogram
+      const k=i-6;
+      if(lt>=5){
+        if(lt<6.6){cls='cx p';txt=['50','49','4e','47'][k];}
+        else if(lt<8.6){cls='cx c';txt=rnd(i);}
+        else {cls='cx c';txt=ANAT_CT[k];}
+        // proba zmiany bitu w szyfrogramie
+        if(k===1&&lt>=19){cls='cx x';txt=lt>=19?'a3':ANAT_CT[k];}
+      }
+    }else{                                     // tag
+      const k=i-10;
+      if(lt>=8.8+k*.12){cls='cx t';txt=ANAT_TAG[k];}
+    }
+    if(el.className!==cls)el.className=cls;
+    if(el.textContent!==txt)el.textContent=txt;
+  });
+  const res=$('#anatRes');res.style.opacity=ease(seg(lt,20.5,21.2));
+}
+
+/* ===================== krok po kroku ===================== */
+const FL_L=[['Start','wczytaj klucz; W ← W+1; zapisz stan na dysk'],
+            ['Nagłówek','TC, APID 0x10, seq 0, długość 19'],
+            ['IV','00 00 08 10 | ESN = 1·16384 + 0 = 16384'],
+            ['AES-GCM','szyfruj PING, AAD = nagłówek → szyfrogram + tag'],
+            ['Wyślij','nagłówek ‖ szyfrogram ‖ tag; seq ← seq+1']];
+const FL_R=[['Długość','≥ 22 B i równa 6 + pole długości + 1'],
+            ['Nagłówek','wersja 0, flagi sekwencji 11'],
+            ['Kierunek','typ = TC (satelita przyjmuje tylko TC)'],
+            ['Tag GCM','próbuj W, W+1, W+2; pasuje → znamy W i ESN'],
+            ['ESN','musi być większy niż rx_esn_max'],
+            ['Zatwierdź','zapisz rx_esn_max, oddaj dane']];
+const FL_COLS=['Długość','Nagłówek','Kierunek','Tag','ESN','Zapis'];
+const SCH={
+  P:{t0:15.5,dt:1.9,fail:-1,act:1.5,name:'PING (normalna)',start:15.5,why:''},
+  R:{t0:33.8,dt:.7,fail:4,act:.55,name:'Replay',start:33,why:'ESN 16384 ≤ 16384: powtórka',label:'ATAK 1 · REPLAY: ta sama ramka co przed chwilą',chip:'etc'},
+  I:{t0:39.3,dt:.7,fail:0,act:.55,name:'Inject',start:38.5,why:'19 B < 22 B: zła długość',label:'ATAK 2 · INJECT: własna ramka bez tagu',chip:'inj'},
+  S:{t0:44.8,dt:.7,fail:3,act:.55,name:'Spoof',start:44,why:'tag nie pasuje: zły tag',label:'ATAK 3 · SPOOF: APID zmieniony w nagłówku',chip:'esp'},
+};
+function stepState(sch,j,lt){
+  const tj=sch.t0+j*sch.dt;
+  const tFail=sch.fail>=0?sch.t0+sch.fail*sch.dt+.45:Infinity;
+  if(sch.fail===j) return lt<tj?'idle':(lt<tj+.45?'act':'bad');
+  if(sch.fail>=0&&j>sch.fail) return lt>=tFail?'skip':'idle';
+  if(lt<tj) return 'idle';
+  return lt<tj+sch.act?'act':'ok';
+}
+function schedEnd(sch){return sch.fail>=0?sch.t0+sch.fail*sch.dt+.45:sch.t0+5*sch.dt+sch.act;}
+function curSch(lt){return lt>=44?SCH.S:lt>=38.5?SCH.I:lt>=33?SCH.R:SCH.P;}
+
+(function(){
+  let h='';
+  FL_L.forEach((s,i)=>{h+=`<div class="fs" id="fL${i}" style="left:30px;top:${164+i*50}px"><i>${i+1}</i><div><b>${s[0]}</b><span>${s[1]}</span></div></div>`;});
+  FL_R.forEach((s,i)=>{h+=`<div class="fs" id="fR${i}" style="left:880px;top:${164+i*50}px"><i>${i+1}</i><div><b>${s[0]}</b><span>${s[1]}</span></div></div>`;});
+  $('#flowSteps').innerHTML=h;
+  let m='<tr><th>przejście kroków</th>'+FL_COLS.map((c,i)=>`<th>${i+1} · ${c}</th>`).join('')+'</tr>';
+  ['P','R','I','S'].forEach(k=>{m+=`<tr><td>${SCH[k].name}</td>`+FL_COLS.map((c,j)=>`<td id="mx${k}${j}"></td>`).join('')+'</tr>';});
+  $('#mx').innerHTML=m;
+})();
+function setStep(el,state,num,detail){
+  const cls='fs '+state; if(el.className!==cls)el.className=cls;
+  const i=el.querySelector('i'); const sym=state==='ok'?'✔':state==='bad'?'✘':num;
+  if(i.textContent!==String(sym))i.textContent=sym;
+  const sp=el.querySelector('span'); if(sp.textContent!==detail)sp.textContent=detail;
+}
+function setBox(el,cls,txt,op){
+  const c='fbox '+cls; if(el.className!==c)el.className=c;
+  if(el._t!==txt){el.innerHTML=txt;el._t=txt;}
+  el.style.opacity=op;
+}
+function renderFlow(S,lt){
+  /* kolumna ZIEMIA (nadawca) */
+  FL_L.forEach((s,i)=>{
+    const t=1+2*i; const st=lt<t?'idle':(lt<t+1.7?'act':'ok');
+    setStep($('#fL'+i),st,i+1,s[1]);
+  });
+  /* kolumna SATELITA (odbiorca): kroki aktualnego scenariusza */
+  const sch=curSch(lt);
+  FL_R.forEach((s,j)=>{
+    const st=stepState(sch,j,lt);
+    setStep($('#fR'+j),st,j+1,(st==='bad'&&sch.why)?sch.why:s[1]);
+  });
+  /* macierz przejscia */
+  ['P','R','I','S'].forEach(k=>{
+    FL_COLS.forEach((c,j)=>{
+      const st=stepState(SCH[k],j,lt);
+      const td=$('#mx'+k+j);
+      const cls=st==='ok'?'ok':st==='bad'?'bad':st==='skip'?'skip':'';
+      const txt=st==='ok'?'✔':st==='bad'?'✘':st==='skip'?'–':st==='act'?'…':'';
+      if(td.className!==cls)td.className=cls; if(td.textContent!==txt)td.textContent=txt;
+    });
+  });
+  /* tytul srodka */
+  let title='Ziemia przygotowuje ramkę';
+  if(lt>=10)title='Ramka leci przez eter';
+  if(lt>=15.5)title='Satelita sprawdza ramkę po kolei';
+  if(lt>=27.5)title='Satelita odpowiada: ramka TM leci do Ziemi';
+  if(lt>=31.5)title='Ziemia sprawdza odpowiedź tak samo';
+  if(lt>=33)title=sch.label;
+  const ft=$('#fTitle'); if(ft.textContent!==title)ft.textContent=title;
+  /* werdykt */
+  const tEnd=schedEnd(sch);
+  const fv=$('#fVerdict');
+  if(lt>=tEnd&&lt>=15.5){
+    if(sch.fail<0) setBox(fv,'ok','ZATWIERDZONA: stan zapisany, PING wykonany',ease(seg(lt,tEnd,tEnd+.4)));
+    else setBox(fv,'bad',`ODRZUCONA w kroku ${sch.fail+1}: ${sch.why.split(': ')[1]}`,ease(seg(lt,tEnd,tEnd+.4)));
+  } else fv.style.opacity=0;
+  /* stan satelity i odpowiedz */
+  const accepted=lt>=schedEnd(SCH.P);
+  const fs=$('#fState');
+  let stTxt='<b>stan satelity</b> (rx_esn_max): '+(accepted?'<b class="mono">16384</b>':'<span class="mono">— (jeszcze nic przyjęte)</span>');
+  if(accepted&&lt<33) stTxt+='<br>zapisany dopiero w kroku 6';
+  if(lt>=33&&lt>=tEnd&&sch.fail>=0) stTxt+='<br><b style="color:var(--green)">bez zmian</b>: odrzucona ramka niczego nie zapisuje';
+  setBox(fs,'neu',stTxt,lt>=15.5?1:.35);
+  const fr=$('#fReply');
+  let rp='odpowiedź satelity: —';
+  if(lt>=schedEnd(SCH.P)&&lt<33) rp='odpowiedź satelity: <b>TM "received"</b> (zaszyfrowana)';
+  if(lt>=33&&lt>=tEnd&&sch.fail>=0) rp='odpowiedź satelity: <b style="color:var(--red)">BRAK</b> (satelita milczy)';
+  setBox(fr,'neu',rp,lt>=15.5?1:.35);
+  /* Ziemia: odbior TM i odrzucenie odbitego TC */
+  const fe=$('#fEarth');
+  if(lt>=31.5&&lt<40) setBox(fe,'ok','ZIEMIA odbiera TM: kroki 1–6 ✔ (kierunek: TM) → ZATWIERDZONA, "received"',ease(seg(lt,31.5,32.2)));
+  else if(lt>=40) setBox(fe,'bad','ZIEMIA odrzuca odbitą komendę TC: krok 3 ✘ "zły kierunek" (Ziemia przyjmuje tylko TM)',ease(seg(lt,40,40.7)));
+  else fe.style.opacity=0;
+  /* podpisy kolumn / eter */
+  const hold1=lt>=12.6&&lt<13.4, hold2=lt>=29.2&&lt<30;
+  const fm=$('#ft-m'); const mt=(hold1||hold2)?'ETER: kopia dla podsłuchu':'ETER'; if(fm.textContent!==mt)fm.textContent=mt;
+  fm.className='ftag'+((hold1||hold2)?' hot':'');
+  /* ramki */
+  chipPool.forEach(o=>o.used=false);
+  const lane=(key,spec,t,d,from,to)=>{
+    if(lt<t||lt>t+d+.5)return;
+    const p=seg(lt,t,t+d); const x=from+(to-from)*warp(p);
+    drawChip('f_'+key,spec,x,104,Math.min(1,seg(lt,t,t+.25))*(lt>t+d?1-seg(lt,t+d,t+d+.5):1),{},'#flow');
+  };
+  lane('o','etc',10.5,5,205,1075);
+  lane('b','etm',27.5,4,1075,205);
+  // ramka w kontroli (srodek)
+  if(lt>=15.5&&lt<33) drawChip('f_c','etc',640,228,1,{},'#flow');
+  if(lt>=33){const k=sch.chip; if(k&&lt>=sch.start) drawChip('f_c_'+k,k,640,228,1,{bad:1},'#flow');}
+  chipPool.forEach((o,k)=>{ if(!o.used&&k.startsWith('f_')) o.el.style.display='none'; });
+}
+
+function fmt(t){t=Math.max(0,Math.floor(t));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0');}
+let curScene=-1;
+function render(){
+  const S=sceneAt(T), lt=T-S.t0;
+  if(curScene!==S.i){
+    curScene=S.i;
+    layers.forEach(l=>{l.style.display=l.dataset.scenes.split(',').map(Number).includes(S.i)?'block':'none';});
+    $('#tag').className=S.kind==='before'?'before':S.kind==='after'?'after':'';
+    $('#tag').textContent=S.kind==='before'?'PRZED':S.kind==='after'?'PO':'INTRO';
+    $('#ttl').textContent=S.title;
+    lastLogHTML={};
+    chipPool.forEach(o=>o.el.style.display='none');
+    $$('#bar .seg').forEach((e,i)=>e.classList.toggle('cur',i===S.i));
+  }
+  const layer=$('#'+S.layer);
+  if(S.layer==='net') renderNet(S,lt);
+  else{
+    revealLayer(layer,lt);
+    if(S.layer==='pkt')renderPkt(S,lt);
+    if(S.layer==='bad')renderBad(S,lt);
+    if(S.layer==='crypto')renderCrypto(S,lt);
+    if(S.layer==='sum')renderSum(S,lt);
+    if(S.layer==='anat')renderAnat(S,lt);
+    if(S.layer==='flow')renderFlow(S,lt);
+  }
+  let cap='';for(const [t,txt] of S.caps){if(lt>=t)cap=txt;}
+  const capEl=$('#cap');if(capEl._t!==cap){capEl.textContent=cap;capEl._t=cap;}
+  $('#clock').textContent=fmt(T)+' / 5:00';
+  $('#time').textContent=fmt(T)+' / 5:00';
+  scenes.forEach((s,i)=>{$('#bar .seg:nth-child('+(i+1)+') .fill').style.width=(clamp((T-s.t0)/(s.t1-s.t0))*100)+'%';});
+  $('#bPlay').textContent=playing?'⏸':'▶';
+  $('#start').style.display=(!playing&&T===0)?'flex':'none';
+}
+function tick(now){
+  const dt=(now-last)/1000;last=now;
+  if(playing){T=Math.min(DUR,T+dt*speed);if(T>=DUR)playing=false;}
+  render();
+  requestAnimationFrame(tick);
+}
+
+/* ===== sterowanie ===== */
+(function(){
+  $('#bar').innerHTML=scenes.map((s,i)=>`<div class="seg ${s.kind}" style="flex:${s.t1-s.t0}" data-i="${i}" title="${s.title}"><div class="fill"></div><span>${s.name}</span></div>`).join('');
+  $$('#bar .seg').forEach(e=>e.addEventListener('click',ev=>{
+    const i=+e.dataset.i;const r=e.getBoundingClientRect();const f=clamp((ev.clientX-r.left)/r.width);
+    seek(scenes[i].t0+(ev.shiftKey?f*(scenes[i].t1-scenes[i].t0):0));
+  }));
+})();
+function seek(t){T=clamp(t,0,DUR);render();}
+function toggle(){ if(T>=DUR)T=0; playing=!playing; last=performance.now(); }
+function nextScene(){const S=sceneAt(T);seek(scenes[Math.min(scenes.length-1,S.i+1)].t0);}
+function prevScene(){const S=sceneAt(T);seek(T-S.t0>2?S.t0:scenes[Math.max(0,S.i-1)].t0);}
+$('#bPlay').onclick=toggle;$('#bNext').onclick=nextScene;$('#bPrev').onclick=prevScene;
+$('#start').onclick=()=>{playing=true;last=performance.now();};
+$('#bSpd').onclick=()=>{spdIdx=(spdIdx+1)%spdList.length;speed=spdList[spdIdx];$('#bSpd').textContent=speed+'×';};
+$('#bCap').onclick=()=>{capsOn=!capsOn;$('#cap').classList.toggle('off',!capsOn);$('#bCap').classList.toggle('on',capsOn);};
+$('#bFs').onclick=()=>{try{(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>{});}catch(e){}};
+addEventListener('keydown',e=>{
+  if(e.code==='Space'){e.preventDefault();toggle();}
+  else if(e.code==='ArrowRight')nextScene();
+  else if(e.code==='ArrowLeft')prevScene();
+  else if(e.key==='c'||e.key==='C')$('#bCap').click();
+  else if(e.key==='f'||e.key==='F')$('#bFs').click();
+});
+function fit(){
+  const w=$('#stagewrap');const s=Math.min(w.clientWidth/1280,w.clientHeight/720);
+  const st=$('#stage');st.style.transform=`scale(${s})`;
+  st.style.left=((w.clientWidth-1280*s)/2)+'px';st.style.top=((w.clientHeight-720*s)/2)+'px';
+}
+addEventListener('resize',fit);fit();
+window.__seek=seek;
+render();requestAnimationFrame(tick);
+</script>
+</body>
+</html>
